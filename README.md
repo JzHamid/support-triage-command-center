@@ -1,36 +1,69 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Support Triage Command Center
 
-## Getting Started
+Support Triage Command Center is a professional portfolio project for demonstrating a support-ticket intake dashboard connected to an AI automation workflow.
 
-First, run the development server:
+The finished product will route support tickets from a Next.js app to an n8n webhook, use Gemini inside n8n to analyze the ticket, and return structured JSON for the support team to review.
+
+## Phase 1: Mock Frontend MVP
+
+Phase 1 is implemented as a polished local dashboard with simulated triage behavior.
+
+- Ticket intake form for customer name, email, company, issue type, priority clue, and message
+- Mock loading state that simulates an AI triage workflow
+- Structured triage result with summary, urgency, category, risk, assignee, next action, internal note, and customer reply draft
+- Ticket queue showing submitted tickets with urgency, status, and created time
+- Workflow visualization for the planned Next.js to n8n to Gemini path
+- Integration status cards that clearly mark n8n as planned and Gemini as simulated
+- Empty, loading, success, validation, and friendly error states
+
+No n8n calls, Gemini calls, authentication, Supabase, API keys, or environment variables are used in Phase 1.
+
+## Planned n8n Integration
+
+Phase 2 will add an `app/api/triage` route. The frontend will submit tickets to that route, and the route will forward validated payloads to an n8n webhook when configured.
+
+The planned environment variable is:
+
+```bash
+N8N_SUPPORT_TRIAGE_WEBHOOK_URL=
+```
+
+If the webhook is not configured in Phase 2, the app will keep using the mock fallback. Gemini will only be called inside n8n, never directly from the web app.
+
+## Run Locally
+
+Install dependencies:
+
+```bash
+npm install
+```
+
+Start the development server:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Quality Checks
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Run linting:
 
-## Learn More
+```bash
+npm run lint
+```
 
-To learn more about Next.js, take a look at the following resources:
+Run a production build:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run build
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Future Improvements
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Add the Phase 2 `/api/triage` route and webhook forwarding
+- Validate n8n responses before displaying them in the dashboard
+- Add workflow health and fallback status badges
+- Add README setup steps for the n8n workflow
+- Add Vercel deployment notes and portfolio demo copy

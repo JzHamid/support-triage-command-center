@@ -38,7 +38,8 @@ export function TicketQueue({
         <div className="rounded-lg border border-dashed border-[#c9d4cc] bg-white p-8 text-center">
           <p className="text-base font-semibold text-[#27312c]">Queue is empty</p>
           <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#68736d]">
-            Phase 1 stores submitted tickets in the browser session and uses mock triage output.
+            Submitted tickets stay in this browser session after /api/triage returns a
+            result.
           </p>
         </div>
       ) : (

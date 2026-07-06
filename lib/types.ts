@@ -2,7 +2,11 @@ export type UrgencyLevel = "Low" | "Medium" | "High" | "Critical";
 
 export type RiskLevel = "Low" | "Medium" | "High";
 
-export type TicketStatus = "Mock triaged" | "Queued for review";
+export type TicketStatus = "Mock triaged" | "n8n triaged" | "Queued for review";
+
+export type TriageMode = "mock" | "n8n";
+
+export type WorkflowStatus = "idle" | "checking" | "running" | "completed" | "error";
 
 export type TicketFormValues = {
   customerName: string;

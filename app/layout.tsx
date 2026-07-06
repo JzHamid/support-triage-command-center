@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Support Triage Command Center",
   description:
-    "A portfolio support ticket triage dashboard with mock AI routing for Phase 1.",
+    "A portfolio support ticket triage dashboard connected to an n8n Gemini workflow.",
 };
 
 export default function RootLayout({

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ChangeEvent, FormEvent } from "react";
-import type { TicketFormValues } from "@/lib/types";
+import type { TicketFormValues, TriageMode, WorkflowStatus } from "@/lib/types";
 
 const issueTypes = [
   "Account Access",
@@ -28,19 +28,23 @@ export type FieldErrors = Partial<Record<keyof TicketFormValues, string>>;
 type TicketIntakeFormProps = {
   errors: FieldErrors;
   isSubmitting: boolean;
+  mode: TriageMode;
   onChange: (values: TicketFormValues) => void;
   onLoadSample: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   values: TicketFormValues;
+  workflowStatus: WorkflowStatus;
 };
 
 export function TicketIntakeForm({
   errors,
   isSubmitting,
+  mode,
   onChange,
   onLoadSample,
   onSubmit,
   values,
+  workflowStatus,
 }: TicketIntakeFormProps) {
   const updateField =
     (field: keyof TicketFormValues) =>
@@ -174,10 +178,12 @@ export function TicketIntakeForm({
             disabled={isSubmitting}
             type="submit"
           >
-            {isSubmitting ? "Generating mock triage..." : "Run mock triage"}
+            {submitButtonText(isSubmitting, mode, workflowStatus)}
           </button>
           <p className="text-sm leading-6 text-[#68736d]">
-            Phase 1 stays local and does not call n8n or Gemini.
+            {mode === "n8n"
+              ? "The browser calls /api/triage; Gemini keys stay inside n8n."
+              : "No webhook is configured, so /api/triage uses the mock fallback."}
           </p>
         </div>
       </form>
@@ -218,4 +224,16 @@ function fieldClass(hasError: boolean) {
       ? "border-rose-300 focus:border-rose-500 focus:ring-rose-100"
       : "border-[#cfd8d1] focus:border-[#5f8f76] focus:ring-[#dfece3]",
   ].join(" ");
+}
+
+function submitButtonText(
+  isSubmitting: boolean,
+  mode: TriageMode,
+  workflowStatus: WorkflowStatus,
+) {
+  if (isSubmitting || workflowStatus === "running") {
+    return "Workflow running...";
+  }
+
+  return mode === "n8n" ? "Run n8n triage" : "Run mock triage";
 }

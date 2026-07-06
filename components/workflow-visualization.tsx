@@ -1,32 +1,39 @@
-const workflowSteps = [
-  {
-    step: "01",
-    title: "Ticket submitted",
-    status: "Active",
-  },
-  {
-    step: "02",
-    title: "Sent to n8n webhook",
-    status: "Planned",
-  },
-  {
-    step: "03",
-    title: "Gemini analyzes ticket",
-    status: "Simulated",
-  },
-  {
-    step: "04",
-    title: "Structured JSON returned",
-    status: "Simulated",
-  },
-  {
-    step: "05",
-    title: "Team reviews reply draft",
-    status: "Required",
-  },
-];
+import type { TriageMode, WorkflowStatus } from "@/lib/types";
 
-export function WorkflowVisualization() {
+type WorkflowVisualizationProps = {
+  mode: TriageMode;
+  workflowStatus: WorkflowStatus;
+};
+
+export function WorkflowVisualization({ mode, workflowStatus }: WorkflowVisualizationProps) {
+  const workflowSteps = [
+    {
+      step: "01",
+      title: "Ticket submitted",
+      status: workflowStatus === "running" ? "Running" : "Ready",
+    },
+    {
+      step: "02",
+      title: "Sent to n8n webhook",
+      status: mode === "n8n" ? "Connected" : "Mock fallback",
+    },
+    {
+      step: "03",
+      title: "Gemini analyzes ticket",
+      status: mode === "n8n" ? "Inside n8n" : "Simulated",
+    },
+    {
+      step: "04",
+      title: "Structured JSON returned",
+      status: workflowStepStatus(workflowStatus),
+    },
+    {
+      step: "05",
+      title: "Team reviews reply draft",
+      status: "Required",
+    },
+  ];
+
   return (
     <section aria-labelledby="workflow-visualization" className="space-y-4">
       <div>
@@ -60,4 +67,20 @@ export function WorkflowVisualization() {
       </div>
     </section>
   );
+}
+
+function workflowStepStatus(workflowStatus: WorkflowStatus) {
+  if (workflowStatus === "running") {
+    return "Workflow running";
+  }
+
+  if (workflowStatus === "completed") {
+    return "Triage completed";
+  }
+
+  if (workflowStatus === "error") {
+    return "Workflow error";
+  }
+
+  return "Ready";
 }

@@ -1,14 +1,27 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { IntegrationStatusCards } from "@/components/integration-status-cards";
 import { TicketIntakeForm, type FieldErrors } from "@/components/ticket-intake-form";
 import { TicketQueue } from "@/components/ticket-queue";
 import { TriageResultPanel } from "@/components/triage-result-panel";
 import { WorkflowVisualization } from "@/components/workflow-visualization";
-import { createMockTriage } from "@/lib/mock-triage";
-import type { SubmittedTicket, TicketFormValues, TriageResult } from "@/lib/types";
+import {
+  toTriageRequestPayload,
+  toTriageResult,
+  type TriageApiError,
+  type TriageApiSuccess,
+  type TriageRequestPayload,
+  type TriageStatusResponse,
+} from "@/lib/triage-contract";
+import type {
+  SubmittedTicket,
+  TicketFormValues,
+  TriageMode,
+  TriageResult,
+  WorkflowStatus,
+} from "@/lib/types";
 
 const emptyTicketForm: TicketFormValues = {
   customerName: "",
@@ -35,6 +48,8 @@ export function SupportTriageCommandCenter() {
   const [tickets, setTickets] = useState<SubmittedTicket[]>([]);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
   const [currentResult, setCurrentResult] = useState<TriageResult | null>(null);
+  const [triageMode, setTriageMode] = useState<TriageMode>("mock");
+  const [workflowStatus, setWorkflowStatus] = useState<WorkflowStatus>("checking");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [friendlyError, setFriendlyError] = useState("");
@@ -43,6 +58,38 @@ export function SupportTriageCommandCenter() {
     () => tickets.find((ticket) => ticket.id === selectedTicketId) ?? null,
     [selectedTicketId, tickets],
   );
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadTriageStatus() {
+      try {
+        const response = await fetch("/api/triage", {
+          method: "GET",
+          cache: "no-store",
+        });
+        const data = (await response.json()) as TriageStatusResponse;
+
+        if (isMounted && data.ok) {
+          setTriageMode(data.mode);
+        }
+      } catch {
+        if (isMounted) {
+          setTriageMode("mock");
+        }
+      } finally {
+        if (isMounted) {
+          setWorkflowStatus("idle");
+        }
+      }
+    }
+
+    loadTriageStatus();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -57,26 +104,58 @@ export function SupportTriageCommandCenter() {
     }
 
     setIsSubmitting(true);
+    setWorkflowStatus("running");
 
     try {
-      await delay(900);
-      const triage = createMockTriage(formValues);
+      const response = await fetch("/api/triage", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(toTriageRequestPayload(formValues)),
+      });
+      const data = await parseTriageResponse(response);
+
+      if (!data.ok) {
+        if (data.fieldErrors) {
+          setFieldErrors(mapApiFieldErrors(data.fieldErrors));
+          setWorkflowStatus("idle");
+        } else {
+          setWorkflowStatus("error");
+        }
+
+        if (data.mode) {
+          setTriageMode(data.mode);
+        }
+
+        setFriendlyError(data.error);
+        return;
+      }
+
+      const triage = toTriageResult(data.triage);
       const submittedTicket: SubmittedTicket = {
         ...formValues,
         id: createTicketId(),
         createdAt: new Date().toISOString(),
-        status: "Mock triaged",
+        status: data.mode === "mock" ? "Mock triaged" : "n8n triaged",
         triage,
       };
 
+      setTriageMode(data.mode);
       setTickets((currentTickets) => [submittedTicket, ...currentTickets]);
       setSelectedTicketId(submittedTicket.id);
       setCurrentResult(triage);
       setFormValues(emptyTicketForm);
-      setSuccessMessage("Mock triage complete. Ticket added to the review queue.");
+      setWorkflowStatus("completed");
+      setSuccessMessage(
+        data.mode === "mock"
+          ? "Mock mode complete. Ticket added to the review queue."
+          : "Triage completed. n8n returned structured JSON for review.",
+      );
     } catch {
+      setWorkflowStatus("error");
       setFriendlyError(
-        "Something unexpected happened while generating the mock triage. Please try again.",
+        "Workflow error. The triage request did not finish cleanly. Please try again.",
       );
     } finally {
       setIsSubmitting(false);
@@ -88,6 +167,7 @@ export function SupportTriageCommandCenter() {
     setCurrentResult(ticket.triage);
     setSuccessMessage("");
     setFriendlyError("");
+    setWorkflowStatus("completed");
   }
 
   function handleFormChange(values: TicketFormValues) {
@@ -113,8 +193,8 @@ export function SupportTriageCommandCenter() {
             <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-[#dfe9e1]">
               Portfolio automation dashboard
             </span>
-            <span className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-amber-100">
-              Phase 1 mock mode
+            <span className={modeBadgeClass(triageMode, workflowStatus)}>
+              {modeBadgeText(triageMode, workflowStatus)}
             </span>
           </div>
 
@@ -130,9 +210,12 @@ export function SupportTriageCommandCenter() {
             </div>
 
             <div className="grid gap-3 rounded-lg border border-white/10 bg-white/5 p-4">
-              <StatusLine label="Mode" value="Simulated" />
-              <StatusLine label="External calls" value="None in Phase 1" />
-              <StatusLine label="Review gate" value="Human approval" />
+              <StatusLine label="Mode" value={statusLineMode(triageMode, workflowStatus)} />
+              <StatusLine
+                label="External calls"
+                value={triageMode === "n8n" ? "Server route to n8n" : "Mock fallback"}
+              />
+              <StatusLine label="Gemini key" value="Stored in n8n only" />
             </div>
           </div>
         </div>
@@ -165,7 +248,7 @@ export function SupportTriageCommandCenter() {
             className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900"
             role="alert"
           >
-            Please fix the highlighted fields before running the mock triage.
+            Please fix the highlighted fields before running triage.
           </div>
         ) : null}
 
@@ -173,22 +256,30 @@ export function SupportTriageCommandCenter() {
           <TicketIntakeForm
             errors={fieldErrors}
             isSubmitting={isSubmitting}
+            mode={triageMode}
             onChange={handleFormChange}
             onLoadSample={() => {
               setFormValues(sampleTicket);
               setFieldErrors({});
               setFriendlyError("");
               setSuccessMessage("");
+              setWorkflowStatus("idle");
             }}
             onSubmit={handleSubmit}
             values={formValues}
+            workflowStatus={workflowStatus}
           />
-          <TriageResultPanel isLoading={isSubmitting} result={currentResult} />
+          <TriageResultPanel
+            isLoading={isSubmitting}
+            mode={triageMode}
+            result={currentResult}
+            workflowStatus={workflowStatus}
+          />
         </div>
 
         <div className="grid gap-8 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-          <IntegrationStatusCards />
-          <WorkflowVisualization />
+          <IntegrationStatusCards mode={triageMode} workflowStatus={workflowStatus} />
+          <WorkflowVisualization mode={triageMode} workflowStatus={workflowStatus} />
         </div>
 
         <TicketQueue
@@ -252,6 +343,89 @@ function createTicketId() {
   return `ticket-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function delay(milliseconds: number) {
-  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+async function parseTriageResponse(response: Response) {
+  try {
+    return (await response.json()) as TriageApiSuccess | TriageApiError;
+  } catch {
+    return {
+      ok: false,
+      error: response.ok
+        ? "The triage workflow returned an unreadable response."
+        : "Workflow error. The triage workflow did not finish cleanly. Please try again.",
+    } satisfies TriageApiError;
+  }
+}
+
+function mapApiFieldErrors(
+  fieldErrors: Partial<Record<keyof TriageRequestPayload, string>>,
+): FieldErrors {
+  return {
+    customerName: fieldErrors.customer_name,
+    customerEmail: fieldErrors.customer_email,
+    company: fieldErrors.company,
+    issueType: fieldErrors.issue_type,
+    priorityClue: fieldErrors.priority_clue,
+    message: fieldErrors.message,
+  };
+}
+
+function modeBadgeText(mode: TriageMode, workflowStatus: WorkflowStatus) {
+  if (workflowStatus === "checking") {
+    return "Checking workflow";
+  }
+
+  if (workflowStatus === "running") {
+    return "Workflow running";
+  }
+
+  if (workflowStatus === "error") {
+    return "Workflow error";
+  }
+
+  if (workflowStatus === "completed") {
+    return "Triage completed";
+  }
+
+  return mode === "n8n" ? "n8n connected" : "Mock mode";
+}
+
+function modeBadgeClass(mode: TriageMode, workflowStatus: WorkflowStatus) {
+  const base =
+    "rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em]";
+
+  if (workflowStatus === "error") {
+    return `${base} border-rose-300/40 bg-rose-300/10 text-rose-100`;
+  }
+
+  if (workflowStatus === "running") {
+    return `${base} border-sky-300/40 bg-sky-300/10 text-sky-100`;
+  }
+
+  if (workflowStatus === "completed") {
+    return `${base} border-emerald-300/40 bg-emerald-300/10 text-emerald-100`;
+  }
+
+  return mode === "n8n"
+    ? `${base} border-emerald-300/40 bg-emerald-300/10 text-emerald-100`
+    : `${base} border-amber-300/30 bg-amber-300/10 text-amber-100`;
+}
+
+function statusLineMode(mode: TriageMode, workflowStatus: WorkflowStatus) {
+  if (workflowStatus === "checking") {
+    return "Checking";
+  }
+
+  if (workflowStatus === "running") {
+    return "Workflow running";
+  }
+
+  if (workflowStatus === "error") {
+    return "Retry available";
+  }
+
+  if (workflowStatus === "completed") {
+    return "Triage completed";
+  }
+
+  return mode === "n8n" ? "n8n connected" : "Mock mode";
 }
